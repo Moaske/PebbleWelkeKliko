@@ -15,6 +15,7 @@ var CACHE_KEY = 'kliko_schedule';
 var PINS_KEY = 'kliko_pins';
 
 var pinsWanted = false;
+var remindWanted = false;  // vibrate when the pin's time comes
 
 // ---- Small helpers ---------------------------------------------------------
 function load(key, fallback) {
@@ -70,8 +71,8 @@ function typeNames(types) {
   var names = [];
   if (types & REST) { names.push('Rest'); }
   if (types & GFT) { names.push('GFT'); }
-  if (types & PMD) { names.push('PMD'); }
   if (types & PAPER) { names.push('Paper'); }
+  if (types & PMD) { names.push('PMD'); }
   return names.join(' + ');
 }
 
@@ -176,7 +177,7 @@ function pinTime(date) {
 function makePin(item) {
   var p = parts(item.date);
   var day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(p.y, p.m - 1, p.d).getDay()];
-  return {
+  var pin = {
     id: 'kliko-' + item.id,
     time: pinTime(item.date).toISOString(),
     layout: {
@@ -186,6 +187,19 @@ function makePin(item) {
       tinyIcon: 'system://images/NOTIFICATION_REMINDER'
     }
   };
+  // Updating a pin without reminders removes the ones it had.
+  if (remindWanted) {
+    pin.reminders = [{
+      time: pin.time,
+      layout: {
+        type: 'genericReminder',
+        title: pin.layout.title,
+        body: 'Collection tomorrow',
+        tinyIcon: 'system://images/NOTIFICATION_REMINDER'
+      }
+    }];
+  }
+  return pin;
 }
 
 // Adds or updates the coming pins, and removes pins of collections that moved.
@@ -249,7 +263,9 @@ Pebble.addEventListener('ready', function() {
 Pebble.addEventListener('appmessage', function(e) {
   var payload = e.payload || {};
   if (typeof payload.PINS !== 'undefined') {
-    pinsWanted = Number(payload.PINS) === 1;
+    // 0 = no pins, 1 = pins, 2 = pins with a reminder
+    pinsWanted = Number(payload.PINS) >= 1;
+    remindWanted = Number(payload.PINS) === 2;
     if (!pinsWanted) { removePins(); }
   }
   if (typeof payload.REQ_FETCH !== 'undefined') {

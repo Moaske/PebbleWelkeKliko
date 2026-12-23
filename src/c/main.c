@@ -8,6 +8,7 @@
 #define SCREEN_W 200
 #define BANNER_H 30  // 29 px plus the 1 px line below it
 #define ROW_H 66
+#define SETTING_H 49  // four settings fit the screen
 #define VISIBLE_H (3 * ROW_H)
 #define MARGIN 10
 #define BIN_SIZE 54
@@ -51,9 +52,10 @@ typedef struct {
   bool dark;
   bool glance;
   bool pins;
+  bool remind;  // last, so settings saved by version 1.0 still load
 } Settings;
 
-static Settings s_settings = { .dark = false, .glance = true, .pins = false };
+static Settings s_settings = { .dark = false, .glance = true, .pins = false, .remind = false };
 static Item s_items[MAX_ITEMS];
 static int s_item_count = 0;
 static char s_place[PLACE_LEN] = "Tilburg";
@@ -104,7 +106,7 @@ static void prv_format_date(int32_t date, char *out, size_t size) {
 // "Rest + GFT"
 static void prv_format_types(int32_t types, char *out, size_t size) {
   static const struct { int32_t bit; const char *name; } s_names[] = {
-    { TYPE_REST, "Rest" }, { TYPE_GFT, "GFT" }, { TYPE_PMD, "PMD" }, { TYPE_PAPER, "Paper" }
+    { TYPE_REST, "Rest" }, { TYPE_GFT, "GFT" }, { TYPE_PAPER, "Paper" }, { TYPE_PMD, "PMD" }
   };
   size_t used = 0;
   out[0] = '\0';
@@ -242,8 +244,8 @@ static void prv_draw_bin(GContext *ctx, GPoint origin, int32_t types) {
     prv_draw_bin_half(ctx, top, GCornerTopLeft, types & TYPE_REST, COLOR_REST, "Rest");
     prv_draw_bin_half(ctx, bottom, GCornerBottomLeft, types & TYPE_GFT, COLOR_GFT, "GFT");
   } else {
-    prv_draw_bin_half(ctx, top, GCornerTopLeft, types & TYPE_PMD, COLOR_PMD, "PMD");
-    prv_draw_bin_half(ctx, bottom, GCornerBottomLeft, types & TYPE_PAPER, COLOR_PAPER, "Paper");
+    prv_draw_bin_half(ctx, top, GCornerTopLeft, types & TYPE_PAPER, COLOR_PAPER, "Paper");
+    prv_draw_bin_half(ctx, bottom, GCornerBottomLeft, types & TYPE_PMD, COLOR_PMD, "PMD");
   }
 }
 
@@ -318,7 +320,8 @@ static void prv_send_request(bool fetch) {
   if (fetch) {
     dict_write_uint8(iter, MESSAGE_KEY_REQ_FETCH, 1);
   }
-  dict_write_uint8(iter, MESSAGE_KEY_PINS, s_settings.pins ? 1 : 0);
+  // 0 = no pins, 1 = pins, 2 = pins with a reminder
+  dict_write_uint8(iter, MESSAGE_KEY_PINS, !s_settings.pins ? 0 : (s_settings.remind ? 2 : 1));
   app_message_outbox_send();
 }
 
@@ -389,14 +392,14 @@ static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason,
 }
 
 // ---- Settings screen -------------------------------------------------------
-enum { ROW_DARK, ROW_GLANCE, ROW_PINS, ROW_COUNT };
+enum { ROW_DARK, ROW_GLANCE, ROW_PINS, ROW_REMIND, ROW_COUNT };
 
 static uint16_t prv_menu_num_rows(MenuLayer *menu, uint16_t section, void *context) {
   return ROW_COUNT;
 }
 
 static int16_t prv_menu_cell_height(MenuLayer *menu, MenuIndex *index, void *context) {
-  return ROW_H;
+  return SETTING_H;
 }
 
 static void prv_menu_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
@@ -423,13 +426,17 @@ static void prv_menu_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index
         subtitle = "On, 18:00 the day before";
       }
       break;
+    case ROW_REMIND:
+      title = "Reminder";
+      subtitle = s_settings.remind ? "On, vibrates at 18:00" : "Off";
+      break;
   }
   // MenuLayer has already set the text colour for this row.
   graphics_draw_text(ctx, title, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
-                     GRect(MARGIN, 4, DIVIDER_W, 30),
+                     GRect(MARGIN, -3, DIVIDER_W, 30),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   graphics_draw_text(ctx, subtitle, fonts_get_system_font(FONT_KEY_GOTHIC_18),
-                     GRect(MARGIN, 33, DIVIDER_W, 24),
+                     GRect(MARGIN, 22, DIVIDER_W, 24),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 }
 
@@ -443,7 +450,18 @@ static void prv_menu_select(MenuLayer *menu, MenuIndex *index, void *context) {
       break;
     case ROW_PINS:
       s_settings.pins = !s_settings.pins;
+      if (!s_settings.pins) {
+        s_settings.remind = false;  // a reminder is part of its pin
+      }
       s_pins_state = PINS_STATE_OK;
+      prv_send_request(false);
+      break;
+    case ROW_REMIND:
+      s_settings.remind = !s_settings.remind;
+      if (s_settings.remind && !s_settings.pins) {
+        s_settings.pins = true;  // a reminder is part of its pin
+        s_pins_state = PINS_STATE_OK;
+      }
       prv_send_request(false);
       break;
   }
