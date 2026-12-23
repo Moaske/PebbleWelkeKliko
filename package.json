@@ -1,0 +1,52 @@
+{
+    "author": "Moaske",
+    "dependencies": {},
+    "keywords": [],
+    "name": "welke-kliko",
+    "pebble": {
+        "displayName": "Welke Kliko",
+        "enableMultiJS": true,
+        "manifestVersion": 2,
+        "messageKeys": [
+            "JS_READY",
+            "REQ_FETCH",
+            "PINS",
+            "PINS_STATE",
+            "PLACE",
+            "SCHEDULE",
+            "STATUS"
+        ],
+        "projectType": "native",
+        "resources": {
+            "media": [
+                {
+                    "file": "images/kliko_icon.png",
+                    "menuIcon": true,
+                    "name": "KLIKO_ICON",
+                    "targetPlatforms": null,
+                    "type": "bitmap"
+                }
+            ]
+        },
+        "sdkVersion": "3",
+        "targetPlatforms": [
+            "emery"
+        ],
+        "usesPermissions": [
+            "Timeline",
+            {
+                "name": "HomeRead",
+                "plugin": "a74370b6-929c-4ec0-b7ee-2fc6fca8db57"
+            },
+            {
+                "name": "InvokeAction",
+                "plugin": "a74370b6-929c-4ec0-b7ee-2fc6fca8db57"
+            }
+        ],
+        "uuid": "4fba5a81-ba9a-41d7-91a3-088042ab73f1",
+        "watchapp": {
+            "watchface": false
+        }
+    },
+    "version": "1.0.0"
+}
